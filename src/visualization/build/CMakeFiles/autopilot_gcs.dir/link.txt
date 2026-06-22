@@ -1,0 +1,3 @@
+C:\Qt\Tools\CMake_64\bin\cmake.exe -E rm -f CMakeFiles\autopilot_gcs.dir/objects.a
+C:\msys64\ucrt64\bin\ar.exe qc CMakeFiles\autopilot_gcs.dir/objects.a @CMakeFiles\autopilot_gcs.dir\objects1.rsp
+C:\msys64\ucrt64\bin\c++.exe -O3 -DNDEBUG -Wl,--whole-archive CMakeFiles\autopilot_gcs.dir/objects.a -Wl,--no-whole-archive -o autopilot_gcs.exe -Wl,--out-implib,libautopilot_gcs.dll.a -Wl,--major-image-version,0,--minor-image-version,0 @CMakeFiles\autopilot_gcs.dir\linkLibs.rsp

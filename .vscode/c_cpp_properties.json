@@ -1,0 +1,21 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": [
+                "${workspaceFolder}/src/**",
+                "${workspaceFolder}/process",
+                "C:/Qt/6.11.1/mingw_64/include",
+                "C:/Qt/6.11.1/mingw_64/include/QtCore",
+                "C:/Qt/6.11.1/mingw_64/include/QtWidgets",
+                "C:/Qt/6.11.1/mingw_64/include/QtNetwork",
+                "C:/Qt/6.11.1/mingw_64/include/QtGui"
+],
+            "defines": ["_WIN32", "_USE_MATH_DEFINES"],
+            "compilerPath": "C:/msys64/ucrt64/bin/g++.exe",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "windows-gcc-x64"
+        }
+    ],
+    "version": 4
+}

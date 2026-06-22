@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.16)
+project(autopilot_sil_gcs VERSION 1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+set(CMAKE_PREFIX_PATH "C:/Qt/6.11.1/mingw_64")
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network)
+
+# Lister TOUS les headers contenant Q_OBJECT
+# pour que AUTOMOC les traite correctement
+set(HEADERS
+    Sildatamodel.hpp
+    Udpreceiver.hpp
+    Attitudewidget.hpp
+    Missionmapwidget.hpp
+    Mainwindow.hpp
+)
+
+add_executable(autopilot_gcs
+    "gcs main.cpp"
+    ${HEADERS}
+)
+
+target_include_directories(autopilot_gcs PRIVATE
+    ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/../../
+)
+
+target_link_libraries(autopilot_gcs PRIVATE
+    Qt6::Core
+    Qt6::Widgets
+    Qt6::Network
+)
+
+target_compile_definitions(autopilot_gcs PRIVATE _USE_MATH_DEFINES)
+target_compile_options(autopilot_gcs PRIVATE -Wall)
+
+message(STATUS "Qt version : ${Qt6_VERSION}")
+message(STATUS "Cible      : autopilot_gcs")
