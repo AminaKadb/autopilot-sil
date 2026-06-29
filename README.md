@@ -2,8 +2,12 @@
 
 Plateforme **Software-In-the-Loop (SIL)** de validation d'algorithmes de guidage, navigation et contrôle (GNC) pour drone à voilure fixe, développée en C++17.
 
-> Projet personnel de démonstration technique — architecture inspirée des systèmes aéronautiques embarqués (ADAS/drone).
+> Projet personnel de démonstration technique — architecture inspirée des systèmes aéronautiques embarqués.
 
+---
+## Interface GCS — temps réel
+
+![Autopilot SIL GCS](docs/images/gcs_demo.png)
 ---
 
 ## Architecture
