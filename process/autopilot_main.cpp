@@ -1,6 +1,10 @@
 /**
  * autopilot_main.cpp — Autopilote (Autopilot Node)
  *
+ * Architecture multirotor :
+ *   - THRUST controle l'altitude (InnerLoop : err_alt + amortissement vy)
+ *   - PITCH  controle la vitesse horizontale (OuterLoop : err_vx -> pitch)
+ *
  * Compilation Windows :
  *   g++ -std=c++17 -Wall -O2
  *       -I src/physics -I src/sensors -I src/estimation
@@ -12,14 +16,14 @@
  */
 
 #include "sil_network.hpp"
-#include "../src/physics/DynamicsModel.hpp"
-#include "../src/estimation/ExtendedKalmanFilter.hpp"
-#include "../src/control/OuterLoop.hpp"
-#include "../src/control/InnerLoop.hpp"
-#include "../src/guidance/PurePursuit.hpp"
-#include "../src/guidance/WaypointManager.hpp"
-#include "../src/core/ConfigLoader.hpp"
-#include "../src/utils/Logger.hpp"
+#include "DynamicsModel.hpp"
+#include "ExtendedKalmanFilter.hpp"
+#include "OuterLoop.hpp"
+#include "InnerLoop.hpp"
+#include "PurePursuit.hpp"
+#include "WaypointManager.hpp"
+#include "ConfigLoader.hpp"
+#include "Logger.hpp"
 
 #include <iostream>
 #include <iomanip>
@@ -52,37 +56,36 @@ int main() {
         {350.0, 25.0, 2}, {500.0, 18.0, 3}, {630.0, 8.0, 4},
     });
     guidance::PurePursuit pursuit(
-        guidance::PurePursuitConfig{18.0, 10.0, 11.0, 6.0, 30.0});
+        guidance::PurePursuitConfig{18.0, 10.0, 8.0, 4.0, 30.0});
 
     // ── PID cascade multirotor ────────────────────────────────────────────
-    // OuterLoop : erreur altitude -> pitch desire
-    // Multirotor : pitch petit suffit, gains moderes
+    // OuterLoop : erreur vitesse horizontale -> pitch desire
     control::OuterLoopConfig outer_cfg;
-    outer_cfg.alt_pid = control::PIDConfig{
-        0.008,   // kp : err=20m -> pitch=0.16 rad
-        0.001,   // ki
-        0.005,   // kd
-        -0.30,   // out_min
-         0.30,   // out_max
-        -0.15,   // int_min
-         0.15    // int_max
+    outer_cfg.vx_pid = control::PIDConfig{
+        0.02,    // kp : err=5m/s -> pitch=0.1 rad
+        0.002,   // ki
+        0.01,    // kd
+        -0.15,   // out_min
+         0.15,   // out_max
+        -0.08,   // int_min
+         0.08    // int_max
     };
-    outer_cfg.altitude_setpoint = 20.0;
+    outer_cfg.vx_setpoint   = 8.0;
+    outer_cfg.max_pitch_cmd = 0.15;
 
-    // InnerLoop : pitch desire -> elevator + thrust
-    // Multirotor : elevator agit directement sur omega
+    // InnerLoop : pitch desire -> elevator + thrust (altitude)
     control::InnerLoopConfig inner_cfg;
     inner_cfg.pitch_pid = control::PIDConfig{
-        0.8,    // kp
-        0.05,   // ki
-        0.1,    // kd
-        -0.25,  // out_min (elevator)
-         0.25,  // out_max
-        -0.15,  // int_min
-         0.15   // int_max
+        0.3,    // kp
+        0.01,   // ki
+        0.05,   // kd
+        -0.15,  // out_min (elevator)
+         0.15,  // out_max
+        -0.08,  // int_min
+         0.08   // int_max
     };
     inner_cfg.thrust_base   = 19.62;   // m*g
-    inner_cfg.thrust_kp_alt =  0.5;    // N/m
+    inner_cfg.thrust_kp_alt =  0.8;    // N/m
     inner_cfg.thrust_min    =  0.0;
     inner_cfg.thrust_max    = 28.0;
 
@@ -128,14 +131,25 @@ int main() {
             const auto& est = ekf.update(
                 estimation::SensorBundle{gm, im, am}, DT);
 
-            // 3. Guidage
-            const auto go = pursuit.update(est, wp_mgr.getWaypoints(), DT);
+            // 2b. Attitude AHRS : le pitch vient de la mesure directe
+            //     (payload[4] du plant = attitude AHRS, comme sur un vrai drone)
+            estimation::EstimatedState est_ctrl = est;
+            est_ctrl.pitch = rx.payload[4];
 
-            // 4. PID
-            outer.setAltitudeSetpoint(go.altitude_setpoint);
-            const double err_alt   = go.altitude_setpoint - est.y;
-            const double pitch_cmd = outer.update(est, DT);
-            const auto   cmd       = inner.update(pitch_cmd, est, err_alt, DT);
+            // 3. Guidage
+            const auto go = pursuit.update(est_ctrl, wp_mgr.getWaypoints(), DT);
+
+            // 4. PID cascade multirotor
+            //    - vitesse horizontale du guidage -> OuterLoop -> pitch
+            //    - altitude du guidage -> InnerLoop (thrust)
+            if (go.mission_complete) {
+                outer.setVxSetpoint(0.0);
+            } else {
+                outer.setVxSetpoint(go.vx_setpoint);
+            }
+            const double err_alt   = go.altitude_setpoint - est_ctrl    .y;
+            const double pitch_cmd = outer.update(est_ctrl, DT);
+            const auto   cmd       = inner.update(pitch_cmd, est_ctrl, err_alt, DT);
 
             // 5. THRUST_CMD -> plant
             core::SilFrame tx;
@@ -157,8 +171,8 @@ int main() {
             ef.payload[1]  = static_cast<float>(est.y);
             ef.payload[2]  = static_cast<float>(est.vx);
             ef.payload[3]  = static_cast<float>(est.vy);
-            ef.payload[4]  = static_cast<float>(est.pitch);
-            ef.payload[5]  = static_cast<float>(im.omega);
+            ef.payload[4]  = static_cast<float>(rx.payload[4] * 180.0 / SIL_PI);
+            ef.payload[5]  = static_cast<float>(go.current_wp_index);
             ef.payload[6]  = static_cast<float>(est.bias_ax);
             ef.payload[7]  = static_cast<float>(ekf.getCovDiag(1));
             sil_send_frame(sock, ef, gcs_addr);
@@ -170,7 +184,8 @@ int main() {
                 std::cout << std::fixed
                     << "t=" << std::setprecision(1) << t
                     << "s  y_est=" << std::setprecision(2) << est.y
-                    << "m  sp=" << go.altitude_setpoint
+                    << "m  sp_alt=" << go.altitude_setpoint
+                    << "  sp_vx=" << go.vx_setpoint
                     << "  T=" << std::setprecision(1) << cmd.thrust
                     << "N  WP" << go.current_wp_index << "\n";
             }

@@ -449,7 +449,10 @@ private:
         kpi_alt_  ->setText(QString::number(model_->y_true, 'f', 1));
         kpi_vx_   ->setText(QString::number(model_->vx_true,'f', 1));
         kpi_vy_   ->setText(QString::number(model_->vy_true,'f', 1));
-        kpi_pitch_->setText(QString::number(model_->pitch_deg,'f', 1) + "°");
+        double p = model_->pitch_deg;
+        while (p >  180.0) p -= 360.0;
+        while (p < -180.0) p += 360.0;
+        kpi_pitch_->setText(QString::number(p,'f', 1) + "°");
         kpi_thrust_->setText(QString::number(model_->thrust, 'f', 1));
         kpi_wp_   ->setText(QString("WP %1/%2")
             .arg(model_->wp_current).arg(model_->wp_total));
@@ -593,7 +596,7 @@ private:
         QVector<Phase> phases = {
             {"TAKEOFF", -1},
             {"WP1", 1}, {"WP2", 2}, {"WP3", 3},
-            {"WP4", 4}, {"LANDING", 99}
+            {"WP4", 4}
         };
 
         for (const auto& ph : phases) {

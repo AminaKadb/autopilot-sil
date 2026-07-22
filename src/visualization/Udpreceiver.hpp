@@ -70,13 +70,18 @@ private slots:
             (void)now_us;
 
             // Detection perte de paquets
-            if (last_seq_valid_) {
-                const uint32_t expected = last_seq_ + 1;
-                if (frame.sequence_id != expected)
+            uint32_t& last_seq = (frame.process_id == core::PID_PLANT)
+                                 ? last_seq_plant_ : last_seq_autopilot_;
+            bool& seq_valid    = (frame.process_id == core::PID_PLANT)
+                                 ? seq_valid_plant_ : seq_valid_autopilot_;
+
+            if (seq_valid) {
+                const uint32_t expected = last_seq + 1;
+                if (frame.sequence_id > expected)
                     model_->pkt_lost += frame.sequence_id - expected;
             }
-            last_seq_       = frame.sequence_id;
-            last_seq_valid_ = true;
+            last_seq  = frame.sequence_id;
+            seq_valid = true;
             ++pkt_count_;
             ++model_->pkt_total;
 
@@ -115,13 +120,13 @@ private:
         model_->vy_true   = f.payload[3];
         model_->thrust    = f.payload[4];
         model_->elevator  = f.payload[5];
-        model_->wp_current= static_cast<int>(f.payload[6]);
+        //model_->wp_current= static_cast<int>(f.payload[6]);
         model_->cross_track = f.payload[7];
         model_->sim_time_s = f.timestamp_us / 1e6;
 
         model_->traj_true.append(
             QPointF(model_->x_true, model_->y_true));
-        if (model_->traj_true.size() > 2000)
+        if (model_->traj_true.size() > 20000)
             model_->traj_true.removeFirst();
 
         model_->pushHistory(
@@ -137,7 +142,17 @@ private:
         model_->y_est    = f.payload[1];
         model_->vx_est   = f.payload[2];
         model_->vy_est   = f.payload[3];
-        model_->pitch_deg= f.payload[4] * 180.0 / 3.14159265;
+        double p = f.payload[4];
+        while (p >  180.0) p -= 360.0;
+        while (p < -180.0) p += 360.0;
+        model_->pitch_deg = p;
+        model_->wp_current = static_cast<int>(f.payload[5]);
+        // Mettre a jour l'etat des waypoints pour la timeline
+        for (auto& wp : model_->waypoints) {
+            wp.active = (wp.index == model_->wp_current);
+            wp.done   = (wp.index <  model_->wp_current);
+        }
+       
         model_->omega    = f.payload[5];
         model_->bias_ax  = f.payload[6];
         model_->cov_y    = f.payload[7];
@@ -150,7 +165,7 @@ private:
 
         model_->traj_est.append(
             QPointF(model_->x_est, model_->y_est));
-        if (model_->traj_est.size() > 2000)
+        if (model_->traj_est.size() > 20000)
             model_->traj_est.removeFirst();
 
         model_->ekf_converged = (model_->cov_y < 0.1);
@@ -161,8 +176,10 @@ private:
     QTimer*       freq_timer_;
     QElapsedTimer elapsed_;
     uint16_t      port_;
-    uint32_t      last_seq_      = 0;
-    bool          last_seq_valid_= false;
+    uint32_t      last_seq_plant_      = 0;
+    uint32_t      last_seq_autopilot_  = 0;
+    bool          seq_valid_plant_     = false;
+    bool          seq_valid_autopilot_ = false;
     int           pkt_count_     = 0;
 };
 

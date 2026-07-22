@@ -59,8 +59,9 @@ public:
         output_.elevator       = pitch_pid_.update(err_pitch, dt);
 
         const double thrust_corr = cfg_.thrust_kp_alt * err_alt;
-        output_.thrust = std::clamp(cfg_.thrust_base + thrust_corr,
-                                    cfg_.thrust_min, cfg_.thrust_max);
+        const double thrust_damp = -1.5 * state.vy;   // amortissement vertical
+        output_.thrust = std::clamp(cfg_.thrust_base + thrust_corr + thrust_damp,
+                            cfg_.thrust_min, cfg_.thrust_max);
 
         return output_;
     }

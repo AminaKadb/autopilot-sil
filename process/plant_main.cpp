@@ -190,6 +190,14 @@ int main() {
                 << "N\n";
         }
 
+        // Protection NaN/divergence
+        if (!std::isfinite(drone.getState().y) ||
+            !std::isfinite(drone.getState().vx) ||
+            std::abs(drone.getState().vx) > 200.0 ||
+            std::abs(drone.getState().y)  > 500.0) {
+            std::cout << "RESET : divergence detectee a t=" << t << "s\n";
+            drone.setState(physics::State{});
+        }
         ++seq; t += DT;
 
         const auto elapsed = std::chrono::steady_clock::now() - t0;
